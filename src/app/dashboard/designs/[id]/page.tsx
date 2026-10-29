@@ -42,6 +42,12 @@ export default async function DesignDetailPage({
     }
   }
 
+  if (design.background_asset_id && design.background_asset) {
+    const asset = design.background_asset
+    const { data } = supabase.storage.from(asset.storage_bucket).getPublicUrl(asset.storage_path)
+    assetMap[design.background_asset_id] = { url: data.publicUrl, name: asset.name }
+  }
+
   // Pre-fetch Brand Logo URL if exists
   if (brandKit?.logo_asset_id) {
     const { data: logoAsset } = await supabase.from('assets').select('*').eq('id', brandKit.logo_asset_id).single()

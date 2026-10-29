@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react"
 import { Move, Maximize2, RotateCw, Lock, Unlock, Eye, EyeOff } from "lucide-react"
 import { parseElementContent } from "@/lib/design/content"
+import { getBackgroundStyle, type DesignBackground } from "@/lib/design/background"
 
 interface Element {
   id: string
@@ -32,6 +33,7 @@ interface CanvasEditorProps {
   onSelect: (id: string | null) => void
   scale: number
   assetMap?: Record<string, { url: string; name?: string }>
+  background?: DesignBackground
 }
 
 type InteractionMode = 'drag' | 'resize' | 'rotate' | null
@@ -46,7 +48,8 @@ export function CanvasEditor({
   selectedId, 
   onSelect,
   scale,
-  assetMap = {}
+  assetMap = {},
+  background
 }: CanvasEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [interaction, setInteraction] = useState<{ 
@@ -158,7 +161,8 @@ export function CanvasEditor({
           height: height,
           transform: `scale(${scale})`,
           transformOrigin: "top left",
-          position: "relative"
+          position: "relative",
+          ...getBackgroundStyle(background, assetMap || {})
         }}
       >
         {elements

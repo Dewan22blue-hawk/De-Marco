@@ -3,12 +3,17 @@
 import React, { useState, useTransition, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
-import { LayoutTemplate, ImagePlus, CheckCircle2, ChevronRight, Wand2, Sparkles, Send, FileText } from "lucide-react"
-import { AssetPickerModal } from "@/components/dashboard/assets/asset-picker-modal"
+import { LayoutTemplate, ImagePlus, CheckCircle2, ChevronRight, Wand2, Sparkles, Send, FileText, Palette, Image as ImageIcon } from "lucide-react"
+import { GenerateBackgroundModal } from "./generate-background-modal"
+import { AssetPickerModal, type Asset } from "@/components/dashboard/assets/asset-picker-modal"
 import { createDesignFromTemplate, magicFillDesignVariables, generateAIDesignDraft, createDesignFromAIDraft } from "../actions"
 import { saveAssetMetadata } from "@/app/dashboard/assets/actions"
 import { InteractiveStage, scaleFor } from "./interactive-stage"
 import { CustomSelect } from "@/components/ui/custom-select"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { BACKGROUND_FIT_OPTIONS } from "@/lib/design/background"
 import { buildDesignPromptFromContent, dimensionForContent, readDesignBrief, clearDesignBrief, type ContentBrief } from "@/lib/design/content-brief"
 
 export function CreateDesignClient({ 
@@ -41,6 +46,13 @@ export function CreateDesignClient({
   const [isMagicFilling, setIsMagicFilling] = useState(false)
   const [magicPrompt, setMagicPrompt] = useState("")
   const [showMagicPrompt, setShowMagicPrompt] = useState(false)
+
+  // Background State (shared)
+  const [bgAsset, setBgAsset] = useState<Asset | null>(null)
+  const [bgColor, setBgColor] = useState('#ffffff')
+  const [bgFit, setBgFit] = useState('cover')
+  const [isBgPickerOpen, setIsBgPickerOpen] = useState(false)
+  const [isAiBgModalOpen, setIsAiBgModalOpen] = useState(false)
 
   // AI Mode State
   const [aiDimension, setAiDimension] = useState<string>('auto')
@@ -90,6 +102,24 @@ export function CreateDesignClient({
       if (v.default_value) initialVars[v.id] = v.default_value
     })
     setVariableValues(initialVars)
+
+    // Set background from template if available
+    if (template.background) {
+      setBgAsset({
+        id: template.background_asset_id,
+        name: 'Template Background',
+        storage_bucket: template.background.storage_bucket,
+        storage_path: template.background.storage_path,
+        asset_type: 'image',
+        mime_type: 'image/unknown',
+        file_size: 0
+      })
+    } else {
+      setBgAsset(null)
+    }
+    setBgColor('#ffffff')
+    setBgFit('cover')
+
     setMode('template')
     setStep(2)
   }
@@ -126,7 +156,12 @@ export function CreateDesignClient({
         const res = await createDesignFromTemplate({
           templateId: selectedTemplate.id,
           name: designName,
-          variableValues
+          variableValues,
+          background: {
+            assetId: bgAsset?.id,
+            color: bgColor,
+            fit: bgFit
+          }
         })
         if (res.success) {
           router.push(`/dashboard/designs/${res.design.id}`)
@@ -186,7 +221,14 @@ export function CreateDesignClient({
 
         // Collect asset IDs to pre-fetch public URLs for preview
         const usedAssetIds = draft.elements.map(el => el.asset_id).filter(Boolean) as string[]
-        setAiAssetMap(buildAssetMap(usedAssetIds))
+        const assetMap = buildAssetMap(usedAssetIds)
+        
+        // Add chosen background to asset map
+        if (bgAsset) {
+          assetMap[bgAsset.id] = { url: getPublicUrl(bgAsset) || '' }
+        }
+        
+        setAiAssetMap(assetMap)
         
         setDesignName(draft.name || 'AI Generated Design')
         setAiOutput(draft)
@@ -255,7 +297,12 @@ export function CreateDesignClient({
           name: designName,
           output: aiOutput,
           previewAssetId: assetRes.id || assetRes.asset?.id,
-          campaignId: canLinkCampaigns && campaignId ? campaignId : undefined
+          campaignId: canLinkCampaigns && campaignId ? campaignId : undefined,
+          background: {
+            assetId: bgAsset?.id,
+            color: bgColor,
+            fit: bgFit
+          }
         })
 
         if (designRes.success) {
@@ -330,9 +377,9 @@ export function CreateDesignClient({
 
           {step === 1 && (
             <div className="space-y-6">
-              <button onClick={() => setMode('select')} className="text-sm font-bold text-on-surface-variant hover:text-on-surface mb-2">
+              <Button variant="ghost" size="sm" onClick={() => setMode('select')} className="text-sm font-bold text-on-surface-variant hover:text-on-surface w-fit">
                 ← Back to mode selection
-              </button>
+              </Button>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
                 {templates.map(template => (
                   <div 
@@ -374,38 +421,119 @@ export function CreateDesignClient({
                 </div>
                 
                 <div className="ml-auto relative">
-                  <button 
+                  <Button 
+                    variant="ghost"
+                    size="sm"
                     onClick={() => setShowMagicPrompt(!showMagicPrompt)}
-                    className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary font-bold rounded-lg hover:bg-primary/20 transition-colors border border-primary/20"
+                    className="gap-2 bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20"
                   >
                     <Wand2 size={16} />
                     ✨ AI Magic Fill
-                  </button>
+                  </Button>
                   
                   {showMagicPrompt && (
                     <div className="absolute right-0 top-full mt-2 w-80 p-4 bg-surface rounded-2xl shadow-xl border border-outline-variant/30 z-50">
                       <h4 className="text-sm font-bold text-on-surface mb-2">Campaign Brief</h4>
-                      <textarea 
+                      <Textarea 
                         value={magicPrompt}
                         onChange={e => setMagicPrompt(e.target.value)}
                         placeholder="E.g. A summer sale promotion for our new sneaker collection. Give a 50% discount call to action."
                         rows={3}
-                        className="w-full px-3 py-2 text-sm bg-surface-container-lowest border border-outline-variant/50 rounded-lg outline-none focus:border-primary mb-3"
+                        className="mb-3"
                       />
                       <div className="flex justify-end gap-2">
-                        <button onClick={() => setShowMagicPrompt(false)} className="px-3 py-1.5 text-xs font-bold text-on-surface-variant hover:bg-surface-container rounded-lg">Cancel</button>
-                        <button 
+                        <Button variant="ghost" size="sm" onClick={() => setShowMagicPrompt(false)} className="text-xs font-bold">
+                          Cancel
+                        </Button>
+                        <Button 
+                          size="sm"
                           onClick={handleMagicFill}
                           disabled={isMagicFilling || !magicPrompt.trim()}
-                          className="px-3 py-1.5 text-xs font-bold bg-primary text-white rounded-lg disabled:opacity-50 flex items-center gap-2"
+                          className="text-xs font-bold gap-2"
                         >
                           {isMagicFilling ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin"></span> : null}
                           Fill Now
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   )}
                 </div>
+              </div>
+
+              {/* Canvas Background Section */}
+              <div className="p-5 bg-surface-container-low rounded-2xl border border-outline-variant/20 space-y-4">
+                <div className="flex items-center gap-2 text-xs font-bold text-primary uppercase tracking-wider">
+                  <Palette size={14} /> Canvas Background
+                </div>
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-on-surface-variant uppercase">Background Color</label>
+                    <div className="flex items-center gap-3">
+                      <input 
+                        type="color" 
+                        value={bgColor} 
+                        onChange={e => setBgColor(e.target.value)} 
+                        className="w-10 h-10 rounded-lg border border-outline-variant/30 cursor-pointer overflow-hidden bg-transparent" 
+                      />
+                      <span className="text-sm font-mono font-bold text-on-surface uppercase tracking-tight">{bgColor}</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-on-surface-variant uppercase">Background Image</label>
+                    <Button 
+                      variant="outline" 
+                      onClick={() => setIsBgPickerOpen(true)} 
+                      className="w-full justify-start h-10 gap-2 font-bold px-3"
+                    >
+                      {bgAsset ? (
+                        <>
+                          <CheckCircle2 size={16} className="text-primary" />
+                          <span className="truncate max-w-[120px]">{bgAsset.name}</span>
+                        </>
+                      ) : (
+                        <>
+                          <ImageIcon size={16} className="text-on-surface-variant" />
+                          <span>Pilih Gambar</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                {bgAsset && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 animate-in fade-in slide-in-from-top-2">
+                    <div className="space-y-2">
+                      <label className="text-xs font-bold text-on-surface-variant uppercase">Fit Mode</label>
+                      <CustomSelect 
+                        value={bgFit} 
+                        onChange={setBgFit} 
+                        options={BACKGROUND_FIT_OPTIONS} 
+                        className="h-10"
+                      />
+                    </div>
+                    <div className="flex items-end">
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        onClick={() => setBgAsset(null)} 
+                        className="text-error hover:bg-error/10 hover:text-error text-[10px] font-black uppercase tracking-widest h-10 w-full"
+                      >
+                        Remove Image
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={() => setIsAiBgModalOpen(true)} 
+                  className="w-full text-xs gap-1 bg-primary/10 border-primary/20 text-primary"
+                >
+                  <Wand2 size={12} /> Generate with AI
+                </Button>
               </div>
 
               <div className="space-y-6">
@@ -422,42 +550,44 @@ export function CreateDesignClient({
                       </label>
                       
                       {variable.variable_type === 'long_text' ? (
-                        <textarea 
+                        <Textarea 
                           value={variableValues[variable.id] || ''}
                           onChange={(e) => handleVariableChange(variable.id, e.target.value)}
                           placeholder={variable.placeholder || ''}
                           maxLength={variable.max_length || undefined}
                           rows={3}
-                          className="w-full px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/50 focus:border-primary focus:ring-1 outline-none text-on-surface"
                         />
                       ) : variable.variable_type === 'image' ? (
                         <div className="flex items-center gap-4">
                           {variableValues[variable.id] ? (
                             <div className="w-24 h-24 relative rounded-xl border border-outline-variant/30 overflow-hidden bg-surface-container-lowest">
                                <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 hover:opacity-100 transition-opacity">
-                                 <button type="button" onClick={() => setAssetPickerVariableId(variable.id)} className="text-xs bg-white text-black px-2 py-1 rounded font-bold">Change</button>
+                                 <Button type="button" size="sm" onClick={() => setAssetPickerVariableId(variable.id)} className="text-xs bg-white text-black hover:bg-white/90 shadow-none">
+                                   Change
+                                 </Button>
                                </div>
                                <CheckCircle2 className="absolute top-1 right-1 w-5 h-5 text-emerald-500 bg-white rounded-full z-10" />
                             </div>
                           ) : (
-                            <button
+                            <Button
                               type="button"
+                              variant="ghost"
                               onClick={() => setAssetPickerVariableId(variable.id)}
-                              className="w-24 h-24 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-outline-variant/30 bg-surface-container-low hover:bg-surface-container-high transition-colors text-on-surface-variant"
+                              className="w-24 h-24 flex-col gap-2 rounded-xl border-2 border-dashed border-outline-variant/30 text-on-surface-variant"
                             >
                               <ImagePlus size={20} />
                               <span className="text-[10px] font-bold">Select Image</span>
-                            </button>
+                            </Button>
                           )}
                         </div>
                       ) : (
-                        <input 
+                        <Input 
                           type={variable.variable_type === 'number' ? 'number' : variable.variable_type === 'color' ? 'color' : 'text'}
                           value={variableValues[variable.id] || ''}
                           onChange={(e) => handleVariableChange(variable.id, e.target.value)}
                           placeholder={variable.placeholder || ''}
                           maxLength={variable.max_length || undefined}
-                          className={`w-full px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/50 focus:border-primary focus:ring-1 outline-none text-on-surface ${variable.variable_type === 'color' ? 'h-12 p-1 cursor-pointer' : ''}`}
+                          className={variable.variable_type === 'color' ? 'p-1 cursor-pointer' : ''}
                         />
                       )}
                     </div>
@@ -466,12 +596,12 @@ export function CreateDesignClient({
               </div>
 
               <div className="flex items-center justify-between pt-6 border-t border-outline-variant/20">
-                <button onClick={() => { setStep(1); setSelectedTemplate(null); }} className="px-6 py-2.5 rounded-xl font-bold text-on-surface hover:bg-surface-container-high transition-colors">
+                <Button variant="ghost" onClick={() => { setStep(1); setSelectedTemplate(null); }} className="font-bold">
                   Back
-                </button>
-                <button onClick={() => setStep(3)} className="clay-button-primary px-8 py-2.5 rounded-xl text-white font-bold transition-transform hover:scale-105 active:scale-95 shadow-lg">
+                </Button>
+                <Button onClick={() => setStep(3)} className="font-bold">
                   Next Step
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -485,27 +615,27 @@ export function CreateDesignClient({
 
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-on-surface">Design Name</label>
-                <input 
+                <Input 
                   type="text"
                   value={designName}
                   onChange={(e) => setDesignName(e.target.value)}
                   placeholder="Summer Campaign Flyer"
-                  className="w-full px-4 py-3 rounded-xl bg-surface-container-low border border-outline-variant/50 focus:border-primary focus:ring-1 outline-none text-on-surface font-headline-sm"
+                  className="font-headline-sm"
                   autoFocus
                 />
               </div>
 
               <div className="flex items-center justify-between pt-6 border-t border-outline-variant/20">
-                <button onClick={() => setStep(2)} className="px-6 py-2.5 rounded-xl font-bold text-on-surface hover:bg-surface-container-high transition-colors" disabled={isPending}>
+                <Button variant="ghost" onClick={() => setStep(2)} className="font-bold" disabled={isPending}>
                   Back
-                </button>
-                <button onClick={handleGenerateTemplate} disabled={isPending} className="clay-button-primary px-8 py-3 rounded-xl text-white font-bold flex items-center gap-2 transition-transform hover:scale-105 active:scale-95 shadow-lg">
+                </Button>
+                <Button onClick={handleGenerateTemplate} disabled={isPending} className="font-bold gap-2">
                   {isPending ? (
                     <><span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span> Generating...</>
                   ) : (
                     <><Wand2 size={20} /> Generate Design</>
                   )}
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -516,9 +646,9 @@ export function CreateDesignClient({
       {mode === 'ai' && (
         <div className="animate-in fade-in duration-300 space-y-8">
           <div className="flex items-center gap-4 mb-4">
-             <button onClick={() => setMode('select')} className="text-sm font-bold text-on-surface-variant hover:text-on-surface">
+             <Button variant="ghost" size="sm" onClick={() => setMode('select')} className="text-sm font-bold text-on-surface-variant hover:text-on-surface">
                ← Back
-             </button>
+             </Button>
              <h2 className="text-title-lg font-bold flex items-center gap-2">
                 <Sparkles className="text-primary w-6 h-6" />
                 AI Creative Studio
@@ -542,15 +672,35 @@ export function CreateDesignClient({
                 <div className="clay-surface p-6 rounded-3xl border border-outline-variant/20 flex flex-col gap-4">
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-on-surface">Dimension</label>
-                    <select 
+                    <CustomSelect 
                       value={aiDimension}
-                      onChange={e => setAiDimension(e.target.value)}
-                      className="w-full px-4 py-3 rounded-xl bg-surface-container-low border border-outline-variant/50 focus:border-primary outline-none text-on-surface"
-                    >
-                      {DIMENSION_PRESETS.map(p => (
-                        <option key={p.value} value={p.value}>{p.label}</option>
-                      ))}
-                    </select>
+                      onChange={setAiDimension}
+                      options={DIMENSION_PRESETS}
+                    />
+                  </div>
+
+                  {/* Canvas Background */}
+                  <div className="p-4 bg-surface-container-low rounded-2xl border border-outline-variant/20 space-y-3">
+                     <div className="flex items-center gap-2 text-xs font-bold text-primary uppercase tracking-wider">
+                       <Palette size={14} /> Background
+                     </div>
+                     <div className="flex items-center gap-3">
+                      <input 
+                        type="color" 
+                        value={bgColor} 
+                        onChange={e => setBgColor(e.target.value)} 
+                        className="w-8 h-8 rounded-md border border-outline-variant/30 cursor-pointer overflow-hidden bg-transparent" 
+                      />
+                      <Button variant="outline" size="sm" onClick={() => setIsBgPickerOpen(true)} className="flex-1 text-xs">
+                        {bgAsset ? 'Change Image' : 'Select Image'}
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => setIsAiBgModalOpen(true)} className="text-xs gap-1 bg-primary/10 border-primary/20 text-primary">
+                        <Wand2 size={12} /> AI BG
+                      </Button>
+                     </div>
+                     {bgAsset && (
+                       <CustomSelect value={bgFit} onChange={setBgFit} options={BACKGROUND_FIT_OPTIONS} className="text-xs" />
+                     )}
                   </div>
 
                   <div className="space-y-2">
@@ -571,43 +721,43 @@ export function CreateDesignClient({
 
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-on-surface">Imagination Bar</label>
-                    <textarea 
+                    <Textarea 
                       value={aiPrompt}
                       onChange={e => setAiPrompt(e.target.value)}
                       placeholder="Describe what you want to create... e.g. A vibrant summer sale banner showcasing our new sneaker product, with a bold 50% off tag."
                       rows={5}
-                      className="w-full px-4 py-3 rounded-xl bg-surface-container-low border border-outline-variant/50 focus:border-primary outline-none text-on-surface resize-none"
+                      className="resize-none"
                     />
                   </div>
 
-                  <button 
+                  <Button 
                     onClick={handleGenerateAI}
                     disabled={isPending || !aiPrompt.trim()}
-                    className="clay-button-primary w-full py-3 rounded-xl text-white font-bold flex items-center justify-center gap-2 shadow-lg hover:scale-[1.02] active:scale-95 transition-transform disabled:opacity-70 disabled:hover:scale-100"
+                    className="w-full font-bold gap-2"
                   >
                     {isPending ? (
                       <><span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span> Crafting Design...</>
                     ) : (
                       <><Send size={18} /> Generate Layout</>
                     )}
-                  </button>
+                  </Button>
                 </div>
 
                 {step === 3 && aiOutput && (
                   <div className="clay-surface p-6 rounded-3xl border border-outline-variant/20 flex flex-col gap-4 animate-in slide-in-from-bottom-4">
                     <div className="space-y-2">
                       <label className="text-sm font-semibold text-on-surface">Design Name</label>
-                      <input 
+                      <Input 
                         type="text"
                         value={designName}
                         onChange={(e) => setDesignName(e.target.value)}
-                        className="w-full px-4 py-3 rounded-xl bg-surface-container-low border border-outline-variant/50 focus:border-primary focus:ring-1 outline-none text-on-surface font-headline-sm"
+                        className="font-headline-sm"
                       />
                     </div>
-                    <button 
+                    <Button 
                       onClick={handleSaveAIDesign}
                       disabled={isPending || !designName.trim()}
-                      className="w-full py-3 rounded-xl bg-black dark:bg-white text-white dark:text-black font-bold shadow-lg hover:scale-[1.02] active:scale-95 transition-transform flex items-center justify-center gap-2"
+                      className="w-full font-bold gap-2"
                     >
                       {isPending ? (
                          <span className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin"></span>
@@ -615,7 +765,7 @@ export function CreateDesignClient({
                         <CheckCircle2 size={18} />
                       )}
                       Save to My Designs
-                    </button>
+                    </Button>
                   </div>
                 )}
              </div>
@@ -628,11 +778,12 @@ export function CreateDesignClient({
                      <span className="px-3 py-1 bg-surface-container-high text-on-surface text-xs font-bold rounded-full capitalize">{(aiOutput.design_type || 'custom').replace('_', ' ')}</span>
                    </div>
                    <div className="mt-8">
-                     <InteractiveStage 
-                       output={aiOutput} 
-                       assetMap={aiAssetMap} 
-                       scale={scaleFor(aiOutput.width, aiOutput.height, 600, 500)} 
-                     />
+                      <InteractiveStage 
+                        output={aiOutput} 
+                        assetMap={aiAssetMap} 
+                        scale={scaleFor(aiOutput.width, aiOutput.height, 600, 500)}
+                        background={{ assetId: bgAsset?.id, color: bgColor, fit: bgFit }}
+                      />
                    </div>
                  </div>
                ) : (
@@ -645,6 +796,35 @@ export function CreateDesignClient({
           </div>
         </div>
       )}
+
+      <AssetPickerModal
+        isOpen={isBgPickerOpen}
+        onClose={() => setIsBgPickerOpen(false)}
+        onSelectAsset={(asset) => {
+          setBgAsset(asset)
+          setIsBgPickerOpen(false)
+        }}
+        title="Pilih Background"
+        assetTypeFilter="image"
+      />
+
+      <GenerateBackgroundModal
+        isOpen={isAiBgModalOpen}
+        onClose={() => setIsAiBgModalOpen(false)}
+        onSuccess={(asset) => {
+          setBgAsset({
+            id: asset.id,
+            name: asset.name,
+            storage_bucket: asset.storage_bucket,
+            storage_path: asset.storage_path,
+            asset_type: 'image',
+            mime_type: 'image/png',
+            file_size: 0
+          })
+        }}
+        width={aiDimension === 'auto' ? 1080 : parseInt(aiDimension.split('x')[0])}
+        height={aiDimension === 'auto' ? 1080 : parseInt(aiDimension.split('x')[1])}
+      />
 
       <AssetPickerModal
         isOpen={!!assetPickerVariableId}

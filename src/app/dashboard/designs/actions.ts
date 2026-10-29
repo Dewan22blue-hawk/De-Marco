@@ -77,7 +77,8 @@ export async function getDesign(designId: string) {
       *,
       design_elements(*, asset:assets(*)),
       source_template:templates!source_template_id(id, name, width, height, unit),
-      preview_asset:assets!preview_asset_id(*)
+      preview_asset:assets!preview_asset_id(*),
+      background_asset:assets!background_asset_id(*)
     `)
     .eq("id", designId)
     .maybeSingle()
@@ -90,7 +91,16 @@ export async function getDesign(designId: string) {
   return design
 }
 
-export async function createDesignFromTemplate(payload: { templateId: string; name: string; variableValues?: Record<string, unknown> }) {
+export async function createDesignFromTemplate(payload: { 
+  templateId: string; 
+  name: string; 
+  variableValues?: Record<string, unknown>;
+  background?: {
+    assetId?: string | null;
+    color?: string;
+    fit?: string;
+  }
+}) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error("Unauthorized")
@@ -118,6 +128,9 @@ export async function createDesignFromTemplate(payload: { templateId: string; na
       unit: template.unit,
       status: "draft",
       preview_asset_id: template.thumbnail_asset_id || null,
+      background_asset_id: payload.background?.assetId !== undefined ? payload.background.assetId : (template.background_asset_id || null),
+      background_color: payload.background?.color || "#ffffff",
+      background_fit: payload.background?.fit || "cover",
       created_by: user.id
     })
     .select()
@@ -272,6 +285,9 @@ export async function duplicateDesign(designId: string) {
       unit: sourceDesign.unit,
       status: "draft",
       preview_asset_id: sourceDesign.preview_asset_id,
+      background_asset_id: sourceDesign.background_asset_id,
+      background_color: sourceDesign.background_color,
+      background_fit: sourceDesign.background_fit,
       created_by: user.id
     })
     .select()
@@ -516,6 +532,11 @@ export async function createDesignFromAIDraft(input: {
   output: any
   previewAssetId: string
   campaignId?: string
+  background?: {
+    assetId?: string | null;
+    color?: string;
+    fit?: string;
+  }
 }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -585,6 +606,9 @@ export async function createDesignFromAIDraft(input: {
       brand_id: brandKit?.id || null,
       status: "draft",
       preview_asset_id: input.previewAssetId,
+      background_asset_id: input.background?.assetId || null,
+      background_color: input.background?.color || "#ffffff",
+      background_fit: input.background?.fit || "cover",
       current_version: 1,
       created_by: user.id
     })
@@ -678,6 +702,72 @@ export async function createDesignFromAIDraft(input: {
 
   revalidatePath("/dashboard/designs")
   return { success: true, design: { id: design.id } }
+}
+
+export async function updateDesignBackground(
+  designId: string, 
+  input: { 
+    background_asset_id?: string | null; 
+    background_color?: string; 
+    background_fit?: string;
+  }
+) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error("Unauthorized")
+
+  const { data: design } = await supabase
+    .from("designs")
+    .select("organization_id, background_asset_id, background_color, background_fit")
+    .eq("id", designId)
+    .single()
+
+  if (!design) throw new Error("Design not found")
+
+  // Permission check
+  const { hasPermission } = await import("@/lib/auth/authorization")
+  const isAllowed = await hasPermission("designs.update")
+  if (!isAllowed) throw new Error("Forbidden")
+
+  // Anti-IDOR for asset
+  if (input.background_asset_id) {
+    const { data: asset } = await supabase
+      .from("assets")
+      .select("id")
+      .eq("id", input.background_asset_id)
+      .eq("organization_id", design.organization_id)
+      .maybeSingle()
+    
+    if (!asset) throw new Error("Invalid background asset")
+  }
+
+  const { error } = await supabase
+    .from("designs")
+    .update({
+      background_asset_id: input.background_asset_id !== undefined ? input.background_asset_id : design.background_asset_id,
+      background_color: input.background_color !== undefined ? input.background_color : design.background_color,
+      background_fit: input.background_fit !== undefined ? input.background_fit : design.background_fit,
+      updated_at: new Date().toISOString(),
+      updated_by: user.id
+    })
+    .eq("id", designId)
+
+  if (error) throw error
+
+  await createAuditLog({
+    organization_id: design.organization_id,
+    table_name: "designs",
+    record_id: designId,
+    action: "update",
+    new_data: { 
+      background_asset_id: input.background_asset_id,
+      background_color: input.background_color,
+      background_fit: input.background_fit
+    }
+  })
+
+  revalidatePath(`/dashboard/designs/${designId}`)
+  return { success: true }
 }
 
 

@@ -9,6 +9,7 @@ import { duplicateDesign, archiveDesign, deleteDesign } from "./actions"
 import { createClient } from "@/lib/supabase/client"
 import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/custom-select"
+import { Button } from "@/components/ui/button"
 import { AlertModal, AlertModalContent, AlertModalHeader, AlertModalTitle, AlertModalDescription, AlertModalFooter, AlertModalCancel, AlertModalAction } from "@/components/ui/alert-modal"
 
 export function DesignLibraryClient({ 
@@ -160,20 +161,26 @@ export function DesignLibraryClient({
         
         <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
           <div className="flex items-center p-1 bg-surface-container-low rounded-xl border border-outline-variant/30">
-            <button 
+            <Button 
+              variant="ghost"
+              size="icon"
               onClick={() => { setView('grid'); setParam('view', 'grid'); }}
-              className={`p-2 rounded-lg transition-colors ${view === 'grid' ? 'bg-white shadow-sm text-primary dark:bg-black/30' : 'text-on-surface-variant hover:text-on-surface'}`}
+              className={`h-9 w-9 rounded-lg ${view === 'grid' ? 'bg-white shadow-sm text-primary dark:bg-black/30 hover:bg-white' : 'text-on-surface-variant hover:text-on-surface'}`}
               aria-label="Grid View"
+              aria-pressed={view === 'grid'}
             >
               <LayoutGrid size={18} />
-            </button>
-            <button 
+            </Button>
+            <Button 
+              variant="ghost"
+              size="icon"
               onClick={() => { setView('list'); setParam('view', 'list'); }}
-              className={`p-2 rounded-lg transition-colors ${view === 'list' ? 'bg-white shadow-sm text-primary dark:bg-black/30' : 'text-on-surface-variant hover:text-on-surface'}`}
+              className={`h-9 w-9 rounded-lg ${view === 'list' ? 'bg-white shadow-sm text-primary dark:bg-black/30 hover:bg-white' : 'text-on-surface-variant hover:text-on-surface'}`}
               aria-label="List View"
+              aria-pressed={view === 'list'}
             >
               <ListIcon size={18} />
-            </button>
+            </Button>
           </div>
 
           <Link href="/dashboard/designs/new" className="clay-button-primary px-5 py-2.5 rounded-xl text-white font-semibold flex items-center gap-2 transition-transform hover:scale-105 active:scale-95 shadow-lg shrink-0">
@@ -249,15 +256,15 @@ export function DesignLibraryClient({
                   </p>
 
                   <div className="absolute right-2 top-4 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button onClick={(e) => handleDuplicate(design.id, e)} className="p-1.5 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded-lg transition-colors" title="Duplicate">
+                    <Button variant="ghost" size="icon" onClick={(e) => handleDuplicate(design.id, e)} className="h-8 w-8 p-0 rounded-lg text-on-surface-variant hover:text-primary hover:bg-primary/10" title="Duplicate" aria-label="Duplicate">
                       <Copy size={16} />
-                    </button>
-                    <button onClick={(e) => handleArchive(design.id, e)} className="p-1.5 text-on-surface-variant hover:text-amber-500 hover:bg-amber-500/10 rounded-lg transition-colors" title="Archive">
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={(e) => handleArchive(design.id, e)} className="h-8 w-8 p-0 rounded-lg text-on-surface-variant hover:text-amber-500 hover:bg-amber-500/10" title="Archive" aria-label="Archive">
                       <Archive size={16} />
-                    </button>
-                    <button onClick={(e) => handleDelete(design.id, e)} className="p-1.5 text-on-surface-variant hover:text-error hover:bg-error/10 rounded-lg transition-colors" title="Delete">
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={(e) => handleDelete(design.id, e)} className="h-8 w-8 p-0 rounded-lg text-on-surface-variant hover:text-error hover:bg-error/10" title="Delete" aria-label="Delete">
                       <Trash2 size={16} />
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </motion.div>
@@ -330,15 +337,15 @@ export function DesignLibraryClient({
                         <Link href={`/dashboard/designs/${design.id}`} className="p-2 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded-xl transition-colors" title="View Details">
                           <Eye size={18} />
                         </Link>
-                        <button onClick={(e) => handleDuplicate(design.id, e)} className="p-2 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded-xl transition-colors" title="Duplicate">
+                        <Button variant="ghost" size="icon" onClick={(e) => handleDuplicate(design.id, e)} className="h-9 w-9 p-0 rounded-xl text-on-surface-variant hover:text-primary hover:bg-primary/10" title="Duplicate" aria-label="Duplicate">
                           <Copy size={18} />
-                        </button>
-                        <button onClick={(e) => handleArchive(design.id, e)} className="p-2 text-on-surface-variant hover:text-amber-500 hover:bg-amber-500/10 rounded-xl transition-colors" title="Archive">
+                        </Button>
+                        <Button variant="ghost" size="icon" onClick={(e) => handleArchive(design.id, e)} className="h-9 w-9 p-0 rounded-xl text-on-surface-variant hover:text-amber-500 hover:bg-amber-500/10" title="Archive" aria-label="Archive">
                           <Archive size={18} />
-                        </button>
-                        <button onClick={(e) => handleDelete(design.id, e)} className="p-2 text-on-surface-variant hover:text-error hover:bg-error/10 rounded-xl transition-colors" title="Delete">
+                        </Button>
+                        <Button variant="ghost" size="icon" onClick={(e) => handleDelete(design.id, e)} className="h-9 w-9 p-0 rounded-xl text-on-surface-variant hover:text-error hover:bg-error/10" title="Delete" aria-label="Delete">
                           <Trash2 size={18} />
-                        </button>
+                        </Button>
                       </div>
                     </td>
                   </motion.tr>

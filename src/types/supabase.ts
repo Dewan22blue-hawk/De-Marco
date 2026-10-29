@@ -406,16 +406,22 @@ isOneToOne: false
                   ]
                 },"designs": {
                   Row: {
-                    "brand_id": string | null,"created_at": string | null,"created_by": string,"current_version": number | null,"deleted_at": string | null,"design_type": Database["public"]['Enums']["template_type"],"format_code": string,"height": number,"id": string,"name": string,"organization_id": string,"preview_asset_id": string | null,"source_template_id": string | null,"source_template_version": number | null,"status": Database["public"]['Enums']["design_status"] | null,"unit": string | null,"updated_at": string | null,"updated_by": string | null,"width": number
+                    "background_asset_id": string | null,"background_color": string,"background_fit": string,"brand_id": string | null,"created_at": string | null,"created_by": string,"current_version": number | null,"deleted_at": string | null,"design_type": Database["public"]['Enums']["template_type"],"format_code": string,"height": number,"id": string,"name": string,"organization_id": string,"preview_asset_id": string | null,"source_template_id": string | null,"source_template_version": number | null,"status": Database["public"]['Enums']["design_status"] | null,"unit": string | null,"updated_at": string | null,"updated_by": string | null,"width": number
                   }
                   Insert: {
-                    "brand_id"?: string | null,"created_at"?: string | null,"created_by": string,"current_version"?: number | null,"deleted_at"?: string | null,"design_type": Database["public"]['Enums']["template_type"],"format_code": string,"height": number,"id"?: string,"name": string,"organization_id": string,"preview_asset_id"?: string | null,"source_template_id"?: string | null,"source_template_version"?: number | null,"status"?: Database["public"]['Enums']["design_status"] | null,"unit"?: string | null,"updated_at"?: string | null,"updated_by"?: string | null,"width": number
+                    "background_asset_id"?: string | null,"background_color"?: string,"background_fit"?: string,"brand_id"?: string | null,"created_at"?: string | null,"created_by": string,"current_version"?: number | null,"deleted_at"?: string | null,"design_type": Database["public"]['Enums']["template_type"],"format_code": string,"height": number,"id"?: string,"name": string,"organization_id": string,"preview_asset_id"?: string | null,"source_template_id"?: string | null,"source_template_version"?: number | null,"status"?: Database["public"]['Enums']["design_status"] | null,"unit"?: string | null,"updated_at"?: string | null,"updated_by"?: string | null,"width": number
                   }
                   Update: {
-                    "brand_id"?: string | null,"created_at"?: string | null,"created_by"?: string,"current_version"?: number | null,"deleted_at"?: string | null,"design_type"?: Database["public"]['Enums']["template_type"],"format_code"?: string,"height"?: number,"id"?: string,"name"?: string,"organization_id"?: string,"preview_asset_id"?: string | null,"source_template_id"?: string | null,"source_template_version"?: number | null,"status"?: Database["public"]['Enums']["design_status"] | null,"unit"?: string | null,"updated_at"?: string | null,"updated_by"?: string | null,"width"?: number
+                    "background_asset_id"?: string | null,"background_color"?: string,"background_fit"?: string,"brand_id"?: string | null,"created_at"?: string | null,"created_by"?: string,"current_version"?: number | null,"deleted_at"?: string | null,"design_type"?: Database["public"]['Enums']["template_type"],"format_code"?: string,"height"?: number,"id"?: string,"name"?: string,"organization_id"?: string,"preview_asset_id"?: string | null,"source_template_id"?: string | null,"source_template_version"?: number | null,"status"?: Database["public"]['Enums']["design_status"] | null,"unit"?: string | null,"updated_at"?: string | null,"updated_by"?: string | null,"width"?: number
                   }
                   Relationships: [
                     {
+      foreignKeyName: "designs_background_asset_id_fkey"
+      columns: ["background_asset_id"]
+      isOneToOne: false
+      referencedRelation: "assets"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "designs_brand_id_fkey"
       columns: ["brand_id"]
 isOneToOne: false

@@ -1,7 +1,8 @@
 "use client"
 
 import React from "react"
-import { Eye, EyeOff, Lock, Unlock, Layers, ChevronUp, ChevronDown, Trash2 } from "lucide-react"
+import { Eye, EyeOff, Lock, Unlock, Layers, ChevronUp, ChevronDown } from "lucide-react"
+import { Button } from "@/components/ui/button"
 
 export function LayersPanel({ 
   elements, 
@@ -59,21 +60,51 @@ export function LayersPanel({
             </div>
 
             <div className={`flex items-center gap-1 transition-opacity ${selectedId === el.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}>
-              <button 
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={el.visible ? "Hide layer" : "Show layer"}
+                title={el.visible ? "Hide layer" : "Show layer"}
                 onClick={(e) => { e.stopPropagation(); onUpdateElement(el.id, { visible: !el.visible }) }}
-                className="p-1 hover:bg-surface-container-high rounded text-on-surface-variant"
+                className="h-7 w-7 p-0 rounded text-on-surface-variant"
               >
                 {el.visible ? <Eye size={14} /> : <EyeOff size={14} className="text-error" />}
-              </button>
-              <button 
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={el.locked ? "Unlock layer" : "Lock layer"}
+                title={el.locked ? "Unlock layer" : "Lock layer"}
                 onClick={(e) => { e.stopPropagation(); onUpdateElement(el.id, { locked: !el.locked }) }}
-                className="p-1 hover:bg-surface-container-high rounded text-on-surface-variant"
+                className="h-7 w-7 p-0 rounded text-on-surface-variant"
               >
                 {el.locked ? <Lock size={14} className="text-amber-600" /> : <Unlock size={14} />}
-              </button>
+              </Button>
               <div className="flex flex-col gap-0.5 ml-1">
-                <button onClick={(e) => { e.stopPropagation(); handleMove(el.id, 'up') }} className="p-0.5 hover:bg-surface-container-high rounded text-on-surface-variant"><ChevronUp size={10} /></button>
-                <button onClick={(e) => { e.stopPropagation(); handleMove(el.id, 'down') }} className="p-0.5 hover:bg-surface-container-high rounded text-on-surface-variant"><ChevronDown size={10} /></button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Move layer up"
+                  title="Move layer up"
+                  onClick={(e) => { e.stopPropagation(); handleMove(el.id, 'up') }}
+                  className="h-5 w-5 p-0 rounded text-on-surface-variant"
+                >
+                  <ChevronUp size={10} />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Move layer down"
+                  title="Move layer down"
+                  onClick={(e) => { e.stopPropagation(); handleMove(el.id, 'down') }}
+                  className="h-5 w-5 p-0 rounded text-on-surface-variant"
+                >
+                  <ChevronDown size={10} />
+                </Button>
               </div>
             </div>
           </div>

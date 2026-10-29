@@ -1,5 +1,6 @@
 import React from 'react';
 import { DesignElementRenderer } from '../[id]/design-element-renderer';
+import { getBackgroundStyle, type DesignBackground } from '@/lib/design/background';
 
 export function scaleFor(width: number, height: number, maxWidth = 720, maxHeight = 540) {
   const scaleX = maxWidth / width;
@@ -10,12 +11,16 @@ export function scaleFor(width: number, height: number, maxWidth = 720, maxHeigh
 export function InteractiveStage({ 
   output, 
   assetMap, 
-  scale = 1 
+  scale = 1,
+  background
 }: { 
   output: any; 
   assetMap: Record<string, { url: string }>; 
   scale?: number;
+  background?: DesignBackground;
 }) {
+  const bgStyle = getBackgroundStyle(background, assetMap);
+
   return (
     <div 
       className="relative bg-surface-container-lowest overflow-hidden shadow-2xl rounded-sm border border-outline-variant/30 flex-shrink-0"
@@ -26,12 +31,13 @@ export function InteractiveStage({
     >
       <div 
         id="ai-design-stage"
-        className="absolute top-0 left-0 bg-white"
+        className="absolute top-0 left-0"
         style={{
           width: output.width,
           height: output.height,
           transform: `scale(${scale})`,
           transformOrigin: "top left",
+          ...bgStyle
         }}
       >
         {[...output.elements]

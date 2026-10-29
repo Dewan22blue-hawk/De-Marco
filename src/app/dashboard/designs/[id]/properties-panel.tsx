@@ -15,6 +15,8 @@ import {
   AlignStartHorizontal,
   AlignCenterHorizontal,
   AlignEndHorizontal,
+  Wand2,
+  Loader2
 } from "lucide-react"
 import { AssetPickerModal } from "@/components/dashboard/assets/asset-picker-modal"
 import { Button } from "@/components/ui/button"
@@ -23,6 +25,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { CustomSelect } from "@/components/ui/custom-select"
 import { FontPicker } from "@/components/ui/font-picker"
 import { createClient } from "@/lib/supabase/client"
+import { type DesignBackground, BACKGROUND_FIT_OPTIONS } from "@/lib/design/background"
+import { generateBackgroundImage } from "@/app/dashboard/designs/actions-ai"
 
 const BASE_FONT_OPTIONS = ["Inter", "Roboto", "Outfit", "serif"]
 
@@ -52,24 +56,190 @@ export function PropertiesPanel({
   onDelete,
   brandKit,
   assetMap,
-  setAssetMap
+  setAssetMap,
+  background,
+  onBackgroundUpdate,
+  isBgPickerOpen,
+  onBgPickerClose,
+  onBgPickerOpen
 }: { 
   element: any, 
   onUpdate: (updates: any) => void,
   onDelete: () => void,
   brandKit?: any,
   assetMap?: Record<string, { url: string; name?: string }>,
-  setAssetMap?: React.Dispatch<React.SetStateAction<Record<string, { url: string; name?: string }>>>
+  setAssetMap?: React.Dispatch<React.SetStateAction<Record<string, { url: string; name?: string }>>>,
+  background?: DesignBackground,
+  onBackgroundUpdate?: (updates: { assetId?: string | null; color?: string; fit?: string }) => void,
+  isBgPickerOpen?: boolean,
+  onBgPickerClose?: () => void,
+  onBgPickerOpen?: () => void,
+  onAiBgGenerate?: () => void,
+  designWidth?: number,
+  designHeight?: number
 }) {
   const [isAssetPickerOpen, setIsAssetPickerOpen] = useState(false)
+  const [isAiBgGenerating, setIsAiBgGenerating] = useState(false)
+
+  const handleGenerateBackground = () => {
+    if (onAiBgGenerate) onAiBgGenerate()
+  }
 
   if (!element) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-center p-8 text-on-surface-variant">
-        <Settings2 size={48} className="opacity-10 mb-4" />
-        <p className="text-sm font-medium">Select an element to edit properties</p>
+      <div className="flex flex-col h-full bg-surface">
+        <div className="flex items-center gap-2 p-4 border-b border-outline-variant/20">
+          <Settings2 className="w-4 h-4 text-primary" />
+          <h3 className="font-bold text-on-surface text-sm">Canvas Properties</h3>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-6">
+          {/* Canvas Background Section */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-[10px] font-bold text-outline uppercase tracking-wider">
+              <Palette size={12} /> Canvas Background
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center gap-3">
+                <input 
+                  type="color" 
+                  value={background?.color || '#ffffff'} 
+                  onChange={(e) => onBackgroundUpdate?.({ color: e.target.value })} 
+                  className="w-12 h-12 shrink-0 rounded-xl border border-outline-variant/30 overflow-hidden cursor-pointer bg-transparent" 
+                  aria-label="Background color"
+                />
+                <div className="flex-1 space-y-1">
+                  <label className="text-xs font-bold text-on-surface-variant uppercase">Color</label>
+                  <Input 
+                    type="text" 
+                    value={background?.color || '#ffffff'} 
+                    onChange={(e) => onBackgroundUpdate?.({ color: e.target.value })} 
+                    className="uppercase font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-on-surface-variant uppercase">Background Image</label>
+                {background?.assetId && assetMap && assetMap[background.assetId] ? (
+                  <div className="space-y-2">
+                    <div className="w-full aspect-video bg-neutral-100 rounded-xl border border-outline-variant/30 overflow-hidden relative">
+                      <img src={assetMap[background.assetId].url} alt="" className="w-full h-full object-cover" />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" className="flex-1" onClick={onBgPickerOpen}>
+                        Replace
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="flex-1 text-error hover:bg-error/10 hover:text-error"
+                        onClick={() => onBackgroundUpdate?.({ assetId: null })}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={onBgPickerOpen}
+                    className="w-full h-24 flex-col gap-2 rounded-xl border-2 border-dashed border-outline-variant/30 text-on-surface-variant"
+                  >
+                    <ImageIcon size={20} />
+                    <span className="text-[10px] font-bold">Select Image</span>
+                  </Button>
+                )}
+              </div>
+
+              {background?.assetId && (
+                <div className="space-y-2 animate-in fade-in slide-in-from-top-2">
+                  <label className="text-xs font-bold text-on-surface-variant uppercase">Fit Mode</label>
+                  <CustomSelect 
+                    value={background.fit || 'cover'} 
+                    onChange={(val) => onBackgroundUpdate?.({ fit: val })} 
+                    options={BACKGROUND_FIT_OPTIONS} 
+                  />
+                </div>
+              )}
+
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={handleGenerateBackground}
+                disabled={isAiBgGenerating}
+                className="w-full text-xs gap-1 bg-primary/10 border-primary/20 text-primary"
+              >
+                {isAiBgGenerating ? (
+                  <>
+                    <Loader2 className="animate-spin" size={12} />
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    <Wand2 size={12} />
+                    Generate Background with AI
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <AssetPickerModal 
+          isOpen={isBgPickerOpen || false}
+          onClose={onBgPickerClose || (() => {})}
+          onSelectAsset={(asset) => {
+            const supabase = createClient()
+            const { data } = supabase.storage.from(asset.storage_bucket).getPublicUrl(asset.storage_path)
+            
+            if (setAssetMap) {
+              setAssetMap(prev => ({
+                ...prev,
+                [asset.id]: { url: data.publicUrl, name: asset.name }
+              }))
+            }
+            onBackgroundUpdate?.({ assetId: asset.id })
+            if (onBgPickerClose) onBgPickerClose()
+          }}
+          title="Select Background"
+          assetTypeFilter="image"
+        />
       </div>
     )
+  }
+
+  const handleGenerateBackground = async () => {
+    setIsAiBgGenerating(true)
+    try {
+      const prompt = prompt("Describe the background you want:", "Professional minimalist gradient background")
+      if (!prompt) return
+      
+      // Get design dimensions from the element context - we need to know the canvas size
+      // For now, use a default size
+      const asset = await generateBackgroundImage({
+        prompt,
+        width: 1080, // TODO: get actual design width
+        height: 1080 // TODO: get actual design height
+      })
+      
+      const supabase = createClient()
+      const { data } = supabase.storage.from(asset.storage_bucket).getPublicUrl(asset.storage_path)
+      
+      if (setAssetMap) {
+        setAssetMap(prev => ({
+          ...prev,
+          [asset.id]: { url: data.publicUrl, name: asset.name }
+        }))
+      }
+      onBackgroundUpdate?.({ assetId: asset.id })
+    } catch (err) {
+      console.error("Failed to generate background:", err)
+    } finally {
+      setIsAiBgGenerating(false)
+    }
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
