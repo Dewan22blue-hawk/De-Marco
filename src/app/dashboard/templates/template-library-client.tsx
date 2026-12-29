@@ -6,9 +6,12 @@ import Link from "next/link"
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import { 
   Search, ImagePlus, FileText, LayoutGrid, LayoutList, 
-  Copy, Archive, Trash2, Layout, CheckSquare, Square, X, Loader2, Pencil
+  Copy, Archive, Trash2, Layout, CheckSquare, Square, X, Loader2, Pencil, Sparkles
 } from "lucide-react"
 import { archiveTemplate, cloneTemplate, deleteTemplate } from "./actions"
+import { TemplateGallerySection } from "./template-gallery-section"
+import type { BrandPreviewIdentity } from "@/components/features/brand/BrandSlidePreview"
+import { GALLERY_BLUEPRINTS } from "@/lib/templates/gallery-registry"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/custom-select"
@@ -43,6 +46,8 @@ export function TemplateLibraryClient({
   search,
   selectedCategory,
   selectedType,
+  initialTab = "gallery",
+  brandIdentity,
 }: { 
   initialTemplates: Template[]
   totalCount: number
@@ -50,11 +55,16 @@ export function TemplateLibraryClient({
   search: string
   selectedCategory: string
   selectedType: string
+  initialTab?: "gallery" | "library"
+  brandIdentity: BrandPreviewIdentity
 }) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const [isPending, startTransition] = useTransition()
+  const [activeTab, setActiveTab] = useState<"gallery" | "library">(
+    search || selectedCategory || selectedType ? "library" : initialTab
+  )
 
   const [templates, setTemplates] = useState<Template[]>(initialTemplates)
   const [searchQuery, setSearchQuery] = useState(search)
@@ -187,7 +197,7 @@ export function TemplateLibraryClient({
         <div>
           <h1 className="text-headline-lg font-headline-lg font-bold text-on-surface">Templates</h1>
           <p className="text-on-surface-variant mt-1 text-body-md">
-            {totalCount} templates · Reusable blueprints for fast production.
+            Galeri blueprint siap pakai &amp; koleksi template kustom yang tersinkronisasi dengan Brand Kit.
           </p>
         </div>
         <Link
@@ -198,6 +208,47 @@ export function TemplateLibraryClient({
           <span>New Template</span>
         </Link>
       </div>
+
+      {/* Unified 2-Tab Bar: Template Gallery vs My Templates */}
+      <div className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-outline-variant/30 bg-surface-container-low p-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("gallery")
+            updateUrl({ tab: "gallery" })
+          }}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            activeTab === "gallery"
+              ? "bg-primary text-white shadow-sm"
+              : "text-on-surface-variant hover:text-on-surface"
+          )}
+        >
+          <Sparkles className="h-4 w-4" />
+          Template Gallery ({GALLERY_BLUEPRINTS.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("library")
+            updateUrl({ tab: "library" })
+          }}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            activeTab === "library"
+              ? "bg-primary text-white shadow-sm"
+              : "text-on-surface-variant hover:text-on-surface"
+          )}
+        >
+          <LayoutGrid className="h-4 w-4" />
+          My Templates ({Math.max(totalCount, templates.length)})
+        </button>
+      </div>
+
+      {activeTab === "gallery" ? (
+        <TemplateGallerySection brand={brandIdentity} />
+      ) : (
+        <>
 
       <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide -mx-4 px-4 md:mx-0 md:px-0">
         <button 
@@ -343,6 +394,8 @@ export function TemplateLibraryClient({
             <X className="w-5 h-5" />
           </button>
         </div>
+      )}
+        </>
       )}
 
       <AlertModal open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null) }}>

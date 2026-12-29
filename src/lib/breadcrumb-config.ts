@@ -3,6 +3,7 @@ export const BREADCRUMB_DICTIONARY: Record<string, string> = {
   assets: 'Asset Library',
   templates: 'AI Templates',
   designs: 'My Designs',
+  videos: 'Motion Studio',
   studio: 'Creative Studio',
   settings: 'Pengaturan',
   members: 'Anggota Tim',

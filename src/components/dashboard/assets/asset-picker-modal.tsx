@@ -2,7 +2,7 @@
 "use client"
 
 import React, { useState, useEffect, useCallback } from 'react'
-import { Search, X, Loader2, Image as ImageIcon } from 'lucide-react'
+import { Search, X, Loader2, Image as ImageIcon, Music, Film } from 'lucide-react'
 import { listAssets } from '@/app/dashboard/assets/actions'
 import { createClient } from '@/lib/supabase/client'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -139,30 +139,58 @@ export function AssetPickerModal({
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                {assets.map((asset) => (
-                  <button
-                    key={asset.id}
-                    onClick={() => {
-                      onSelectAsset(asset)
-                      onClose()
-                    }}
-                    className="group relative aspect-square overflow-hidden rounded-2xl border border-outline-variant/20 bg-surface-container-low transition-all hover:border-primary hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 text-left"
-                  >
-                    <img
-                      src={getPublicUrl(asset.storage_bucket, asset.storage_path)}
-                      alt={asset.name}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
-                      loading="lazy"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
-                    <div className="absolute bottom-0 left-0 w-full p-3 translate-y-2 opacity-0 transition-all group-hover:translate-y-0 group-hover:opacity-100">
-                      <p className="truncate text-xs font-medium text-white">{asset.name}</p>
-                      <p className="text-[10px] text-white/80">
-                        {(asset.file_size / 1024 / 1024).toFixed(2)} MB
-                      </p>
-                    </div>
-                  </button>
-                ))}
+                {assets.map((asset) => {
+                  const isAudio = asset.asset_type === 'audio'
+                  const isVideo = asset.asset_type === 'video'
+                  return (
+                    <button
+                      key={asset.id}
+                      onClick={() => {
+                        onSelectAsset(asset)
+                        onClose()
+                      }}
+                      className="group relative aspect-square overflow-hidden rounded-2xl border border-outline-variant/20 bg-surface-container-low transition-all hover:border-primary hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 text-left"
+                    >
+                      {isAudio ? (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-center">
+                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                            <Music size={24} />
+                          </div>
+                          <p className="w-full truncate text-xs font-semibold text-on-surface">{asset.name}</p>
+                          <p className="text-[10px] text-on-surface-variant">
+                            {(asset.file_size / 1024 / 1024).toFixed(2)} MB
+                          </p>
+                        </div>
+                      ) : isVideo ? (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-center">
+                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary/10 text-secondary">
+                            <Film size={24} />
+                          </div>
+                          <p className="w-full truncate text-xs font-semibold text-on-surface">{asset.name}</p>
+                          <p className="text-[10px] text-on-surface-variant">
+                            {(asset.file_size / 1024 / 1024).toFixed(2)} MB
+                          </p>
+                        </div>
+                      ) : (
+                        <>
+                          <img
+                            src={getPublicUrl(asset.storage_bucket, asset.storage_path)}
+                            alt={asset.name}
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
+                          <div className="absolute bottom-0 left-0 w-full p-3 translate-y-2 opacity-0 transition-all group-hover:translate-y-0 group-hover:opacity-100">
+                            <p className="truncate text-xs font-medium text-white">{asset.name}</p>
+                            <p className="text-[10px] text-white/80">
+                              {(asset.file_size / 1024 / 1024).toFixed(2)} MB
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </button>
+                  )
+                })}
               </div>
             )}
           </div>

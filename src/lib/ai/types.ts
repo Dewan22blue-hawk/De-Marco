@@ -1,4 +1,11 @@
-export type AITaskType = 'content_generation' | 'design_suggestion' | 'analysis' | 'strategy';
+export type AITaskType =
+  | 'content_generation'
+  | 'design_suggestion'
+  | 'analysis'
+  | 'strategy'
+  | 'video_outline_generation'
+  | 'video_scene_generation'
+  | 'brand_rebranding';
 
 export interface AIRequest {
   prompt: string;

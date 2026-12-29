@@ -23,7 +23,8 @@ import {
   Calendar,
   Images,
   LayoutTemplate,
-  Crown
+  Crown,
+  Film
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -55,6 +56,7 @@ export function SidebarClient({ organizationName, userProfile }: SidebarClientPr
         { href: '/dashboard/assets', label: 'Asset Library', icon: Images },
         { href: '/dashboard/templates', label: 'AI Templates', icon: LayoutTemplate },
         { href: '/dashboard/designs', label: 'My Designs', icon: Palette },
+        { href: '/dashboard/videos', label: 'Motion Studio', icon: Film },
         { href: '/dashboard/brand', label: 'Brand Kit', icon: Crown },
       ]
     },

@@ -4,6 +4,21 @@ import { AITaskType, AIContext, AIDesignRequest } from "./types";
 import { createAuditLog } from "@/lib/audit";
 import { z } from "zod";
 import { DesignOutputSchema, DesignOutput } from "@/schemas/ai-content";
+import {
+  brandRebrandOutputSchema,
+  type BrandRebrandOutput,
+} from "@/schemas/brand";
+import {
+  BUILTIN_BRAND_BACKGROUNDS,
+  SUPPORTED_BRAND_FONTS,
+} from "@/lib/brand/backgrounds";
+import {
+  videoOutlineOutputSchema,
+  videoSceneSchema,
+  type AnimationStyleId,
+  type VideoOutlineOutput,
+  type VideoScene,
+} from "@/schemas/motion-video";
 import { getOrgApiKey } from "./key-vault";
 import { hasPermission } from "@/lib/auth/authorization";
 
@@ -312,6 +327,132 @@ Instructions: Return a complete DesignOutput matching the requested schema with 
       campaign: campaign || undefined,
     },
     schema: DesignOutputSchema,
+  });
+}
+
+export async function generateVideoOutlineWithAI(opts: {
+  organization_id: string;
+  topic: string;
+  sceneCount: number;
+  animationStyle: AnimationStyleId;
+  aspectRatio: string;
+  brandKit?: any;
+}): Promise<VideoOutlineOutput> {
+  const isAllowed = await hasPermission("videos.create");
+  if (!isAllowed) throw new Error("Forbidden: Missing videos.create permission");
+
+  const safeCount = Math.max(2, Math.min(12, Math.round(opts.sceneCount)));
+  const prompt = `Buatkan storyboard outline video motion graphics tepat ${safeCount} scene untuk format ${opts.aspectRatio} dengan gaya visual "${opts.animationStyle}".
+
+Topik / Brief:
+${opts.topic}
+
+Aturan wajib:
+1. DILARANG menulis label struktur seperti "Hook:", "Intro:", "Opening:", "Kesimpulan:", "CTA:", atau "Scene 1:" di dalam title maupun subtitle.
+2. Gunakan Bahasa Indonesia yang natural dan profesional sesuai Brand Context.
+3. Setiap scene wajib memiliki:
+   - title (maks 45 karakter)
+   - discussion (arahan visual/poin; gunakan "A -> B -> C" jika visualType="remotion" & remotionKind="diagram", atau angka metrik jika "chart")
+   - subtitle (1 kalimat narasi spoken-style 8-15 kata)
+   - duration (4 sampai 8 detik)
+   - visualType ("remotion" atau "image")
+   - remotionKind ("diagram" | "chart" | "code" | "typography") jika visualType="remotion"
+   - imageFormat ("illustration" | "png-cutout") jika visualType="image"
+   - imagePrompt (Bahasa Inggris, tanpa teks di dalam gambar) jika visualType="image"
+
+Kembalikan HANYA objek JSON valid dengan format:
+{"videoTitle":"...","scenes":[{"title":"...","discussion":"...","subtitle":"...","duration":5,"visualType":"remotion","remotionKind":"typography"}]}`;
+
+  return runAITask<VideoOutlineOutput>({
+    organization_id: opts.organization_id,
+    task_type: "video_outline_generation",
+    prompt,
+    brand: opts.brandKit,
+    context: { userGoal: opts.topic, brand: opts.brandKit },
+    schema: videoOutlineOutputSchema,
+  });
+}
+
+export async function generateVideoSceneWithAI(opts: {
+  organization_id: string;
+  videoTitle: string;
+  sceneId: string;
+  sceneIndex: number;
+  totalScenes: number;
+  sceneTitle: string;
+  discussion: string;
+  durationSec: number;
+  width: number;
+  height: number;
+  background: string;
+  primaryColor: string;
+  accentColor: string;
+  textColor: string;
+  animationStyle: AnimationStyleId;
+  brandKit?: any;
+}): Promise<VideoScene> {
+  const isAllowed = await hasPermission("videos.update");
+  const canCreate = isAllowed || (await hasPermission("videos.create"));
+  if (!canCreate) throw new Error("Forbidden: Missing videos permission");
+
+  const cx = Math.round(opts.width / 2);
+  const safeMaxY = opts.height > opts.width ? opts.height - 460 : opts.height - 220;
+
+  const prompt = `Buatkan 1 scene JSON Remotion untuk video "${opts.videoTitle}" (Scene ${opts.sceneIndex + 1} dari ${opts.totalScenes}).
+ID scene WAJIB: "${opts.sceneId}"
+Judul scene: ${opts.sceneTitle}
+Pembahasan / Arahan: ${opts.discussion}
+Durasi: ${opts.durationSec} detik
+Kanvas: ${opts.width}x${opts.height} px (tengah horizontal x=${cx}, posisi aman Y antara 220 sampai ${safeMaxY})
+Tema: background ${opts.background}, primary ${opts.primaryColor}, accent ${opts.accentColor}, text ${opts.textColor}
+Gaya animasi: ${opts.animationStyle}
+
+Tipe layer yang diperbolehkan (pilih 2-5 layer visual yang rapi & seimbang):
+- text: { id, type:"text", text, position:{x,y}, style:{fontSize,fontWeight,color,align,maxWidth}, animation:{in,duration,delay} }
+- shape: { id, type:"shape", shape:"circle|rectangle|line|arrow|polygon", position:{x,y}, size:{width,height}, style:{fill,stroke,strokeWidth,borderRadius}, animation:{in,duration,delay} }
+- image (khusus built-in icon): { id, type:"image", mediaType:"icon", iconName:"cpu|brain|sparkles|code|database|network|check|zap|layers|arrow-right", position:{x,y}, size:{width,height}, style:{color}, animation:{in,duration,delay} }
+- diagram: { id, type:"diagram", variant:"flowchart|process|node|tree|architecture|sequence", position:{x,y}, size:{width,height}, nodes:[{id,label,sublabel?,highlight?}], animation:{in,duration,delay} }
+- chart: { id, type:"chart", variant:"bar|pie|line|counter|progress", title?, position:{x,y}, size:{width,height}, data:[{label,value,suffix?}], animation:{in,duration,delay} }
+- code: { id, type:"code", variant:"editor|terminal", code, language?, filename?, typing?:true, position:{x,y}, size:{width,height}, animation:{in,duration,delay} }
+
+DILARANG menggunakan URL eksternal atau mediaType:"image" tanpa referensi aset Deraly.
+Semua ID layer wajib unik. Kembalikan HANYA objek JSON scene valid.`;
+
+  return runAITask<VideoScene>({
+    organization_id: opts.organization_id,
+    task_type: "video_scene_generation",
+    prompt,
+    brand: opts.brandKit,
+    context: { userGoal: opts.discussion, brand: opts.brandKit },
+    schema: videoSceneSchema,
+  });
+}
+
+export async function generateBrandRebrandWithAI(opts: {
+  organization_id: string;
+  brief: string;
+}): Promise<BrandRebrandOutput> {
+  const prompt = `Buatkan identitas Brand Kit profesional dan modern dalam Bahasa Indonesia berdasarkan brief berikut:
+
+${opts.brief}
+
+Aturan wajib:
+1. primary_color, secondary_color, dan accent_color wajib HEX 6 digit (#RRGGBB) dengan kontras keterbacaan tinggi.
+2. heading_font dan body_font wajib dipilih dari daftar ini: ${SUPPORTED_BRAND_FONTS.slice(0, 10).join(", ")}.
+3. default_background_id pilih salah satu dari: ${BUILTIN_BRAND_BACKGROUNDS.map((b) => b.id).join(", ")}.
+4. short_name maksimal 10 karakter huruf/angka singkat.
+5. Jangan mengarang klaim harga atau promosi palsu.
+
+Kembalikan HANYA objek JSON valid sesuai skema yang diminta.`;
+
+  return runAITask<BrandRebrandOutput>({
+    organization_id: opts.organization_id,
+    task_type: "brand_rebranding",
+    prompt,
+    system_prompt:
+      "You are a Senior Brand Strategist and Visual Identity Architect. Design cohesive, accessible brand palettes and editorial identities.",
+    context: { userGoal: opts.brief },
+    schema: brandRebrandOutputSchema,
   });
 }
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { createContent, generateContentWithAI } from "./actions"
-import { Sparkles, Loader2, ArrowRight, Save, Palette } from "lucide-react"
+import { Sparkles, Loader2, ArrowRight, Save, Palette, Film } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { AlertModal, AlertModalContent, AlertModalHeader, AlertModalTitle, AlertModalDescription, AlertModalFooter, AlertModalCancel } from "@/components/ui/alert-modal"
 import { Button } from "@/components/ui/button"
@@ -149,6 +149,45 @@ export function AutoGenerateForm({
     }
   }
 
+  const handleCreateMotionVideo = async () => {
+    if (!generatedData || generationError) return
+    setIsLoading(true)
+    setGenerationError(null)
+
+    const activeCampaignId = canLinkCampaigns && campaignId ? campaignId : undefined
+
+    try {
+      const saved = await createContent({
+        title: generatedData.title,
+        body: generatedData.body,
+        platform: platform,
+        content_type: generatedData.content_type || contentType,
+        status: "draft",
+        campaign_id: activeCampaignId,
+      })
+
+      storeDesignBrief({
+        title: generatedData.title,
+        body: generatedData.body,
+        hashtags: generatedData.hashtags,
+        cta: generatedData.cta,
+        content_type: generatedData.content_type || contentType,
+        platform: platform,
+        campaign_id: activeCampaignId ?? null,
+        content_id: saved?.content?.id ?? null,
+      })
+
+      setShowModal(false)
+      setTopic("")
+      router.push("/dashboard/videos/new")
+    } catch (error: any) {
+      console.error("Failed to start motion video from content:", error)
+      setGenerationError(error?.message || "Failed to create motion video from content")
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   return (
     <>
       <form onSubmit={handleGenerate} className="flex flex-col gap-3 w-full max-w-3xl">
@@ -273,6 +312,9 @@ export function AutoGenerateForm({
                 </Button>
                 <Button variant="outline" onClick={handleApplyToForm} isLoading={isLoading}>
                   Apply to Form <ArrowRight className="w-4 h-4 ml-2" />
+                </Button>
+                <Button variant="outline" onClick={handleCreateMotionVideo} isLoading={isLoading}>
+                  <Film className="w-4 h-4 mr-2" /> Motion Video
                 </Button>
                 <Button variant="default" onClick={handleCreateDesign} isLoading={isLoading}>
                   <Palette className="w-4 h-4 mr-2" /> Create Design

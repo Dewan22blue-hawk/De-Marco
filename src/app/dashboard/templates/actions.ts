@@ -5,6 +5,12 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { templateSchema, type TemplateWithRelations, type TemplateVariable, type TemplateElement } from "@/schemas/template"
 import { createAuditLog } from "@/lib/audit"
+import { hasPermission } from "@/lib/auth/authorization"
+import { getBrandKit } from "@/app/dashboard/brand/actions"
+import {
+  buildTemplateElementsFromBlueprint,
+  getGalleryBlueprintById,
+} from "@/lib/templates/gallery-registry"
 
 export async function listTemplates(options?: {
   category_id?: string
@@ -730,4 +736,223 @@ export async function listTemplateCategories(templateType?: string) {
   }
 
   return data || []
+}
+
+async function resolveBrandIdentityForBlueprint(organizationId: string) {
+  const supabase = await createClient()
+  const [brand, orgRes] = await Promise.all([
+    getBrandKit(organizationId),
+    supabase
+      .from("organizations")
+      .select("name, website, email, phone")
+      .eq("id", organizationId)
+      .maybeSingle(),
+  ])
+
+  const org = orgRes.data
+  const colors = Array.isArray(brand?.brand_colors) ? brand.brand_colors : []
+  const fonts = Array.isArray(brand?.brand_fonts) ? brand.brand_fonts : []
+
+  const primaryColor =
+    colors.find((c: { role?: string }) => c.role?.toLowerCase() === "primary")?.hex_code || "#4F46E5"
+  const secondaryColor =
+    colors.find((c: { role?: string }) => c.role?.toLowerCase() === "secondary")?.hex_code || "#7C3AED"
+  const accentColor =
+    colors.find((c: { role?: string }) => c.role?.toLowerCase() === "accent")?.hex_code || "#06B6D4"
+
+  const headingFont =
+    fonts.find((f: { role?: string }) => f.role?.toLowerCase() === "heading")?.font_family ||
+    "Plus Jakarta Sans"
+  const bodyFont =
+    fonts.find((f: { role?: string }) => f.role?.toLowerCase() === "body")?.font_family || "Inter"
+
+  const brandName = brand?.name || org?.name || "Deraly"
+  const tagline = brand?.tagline || ""
+  const footerParts = [
+    brand?.website || org?.website,
+    brand?.instagram,
+    brand?.whatsapp || org?.phone,
+  ].filter(Boolean)
+  const footerText = footerParts.length > 0 ? footerParts.join("  •  ") : brandName
+
+  return {
+    brandId: brand?.id || null,
+    logoAssetId: brand?.logo_asset_id || null,
+    brandName,
+    tagline,
+    primaryColor,
+    secondaryColor,
+    accentColor,
+    headingFont,
+    bodyFont,
+    footerText,
+  }
+}
+
+export async function saveGalleryBlueprintToMyTemplates(blueprintId: string) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) throw new Error("Unauthorized")
+
+  const allowed = await hasPermission("templates.create")
+  if (!allowed) throw new Error("Forbidden: Anda tidak memiliki izin membuat template.")
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("default_organization_id")
+    .eq("id", user.id)
+    .single()
+
+  if (!profile?.default_organization_id) throw new Error("No organization")
+  const orgId = profile.default_organization_id
+
+  const blueprint = getGalleryBlueprintById(blueprintId)
+  if (!blueprint) throw new Error("Blueprint template tidak ditemukan.")
+
+  const identity = await resolveBrandIdentityForBlueprint(orgId)
+  const built = buildTemplateElementsFromBlueprint({
+    blueprint,
+    brandName: identity.brandName,
+    tagline: identity.tagline,
+    primaryColor: identity.primaryColor,
+    secondaryColor: identity.secondaryColor,
+    accentColor: identity.accentColor,
+    headingFont: identity.headingFont,
+    bodyFont: identity.bodyFont,
+    logoAssetId: identity.logoAssetId,
+    footerText: identity.footerText,
+  })
+
+  const { data: cat } = await supabase
+    .from("template_categories")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("slug", blueprint.categorySlug)
+    .is("deleted_at", null)
+    .maybeSingle()
+
+  const code = `${blueprint.code}-${Date.now().toString(36).slice(-5)}`
+  const result = await createTemplate({
+    organization_id: orgId,
+    category_id: cat?.id || null,
+    brand_id: identity.brandId,
+    name: blueprint.name,
+    code,
+    description: blueprint.description,
+    template_type: blueprint.templateType,
+    format_code: `${blueprint.width}x${blueprint.height}`,
+    width: blueprint.width,
+    height: blueprint.height,
+    unit: "px",
+    is_active: true,
+    variables: built.variables,
+    elements: built.elements,
+  })
+
+  return { success: true, templateId: result.data.id as string }
+}
+
+export async function createDesignFromGalleryBlueprint(blueprintId: string) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) throw new Error("Unauthorized")
+
+  const allowed = await hasPermission("designs.create")
+  if (!allowed) throw new Error("Forbidden: Anda tidak memiliki izin membuat desain.")
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("default_organization_id")
+    .eq("id", user.id)
+    .single()
+
+  if (!profile?.default_organization_id) throw new Error("No organization")
+  const orgId = profile.default_organization_id
+
+  const blueprint = getGalleryBlueprintById(blueprintId)
+  if (!blueprint) throw new Error("Blueprint template tidak ditemukan.")
+
+  const identity = await resolveBrandIdentityForBlueprint(orgId)
+  const built = buildTemplateElementsFromBlueprint({
+    blueprint,
+    brandName: identity.brandName,
+    tagline: identity.tagline,
+    primaryColor: identity.primaryColor,
+    secondaryColor: identity.secondaryColor,
+    accentColor: identity.accentColor,
+    headingFont: identity.headingFont,
+    bodyFont: identity.bodyFont,
+    logoAssetId: identity.logoAssetId,
+    footerText: identity.footerText,
+  })
+
+  const { data: design, error: designError } = await supabase
+    .from("designs")
+    .insert({
+      organization_id: orgId,
+      brand_id: identity.brandId,
+      name: `${blueprint.name} — ${identity.brandName}`,
+      design_type: blueprint.templateType,
+      format_code: `${blueprint.width}x${blueprint.height}`,
+      width: blueprint.width,
+      height: blueprint.height,
+      unit: "px",
+      status: "draft",
+      background_color: built.backgroundHex,
+      background_fit: "cover",
+      current_version: 1,
+      created_by: user.id,
+    })
+    .select()
+    .single()
+
+  if (designError || !design) {
+    throw new Error(designError?.message || "Gagal membuat desain dari galeri template.")
+  }
+
+  const designElements = built.elements.map((el) => ({
+    design_id: design.id,
+    element_type: el.element_type,
+    role: el.role || null,
+    asset_id: el.asset_id || null,
+    x: el.x,
+    y: el.y,
+    width: el.width,
+    height: el.height,
+    rotation: el.rotation ?? 0,
+    opacity: el.opacity ?? 1,
+    z_index: el.z_index ?? 0,
+    visible: el.visible ?? true,
+    locked: el.locked ?? false,
+    content: el.content ? JSON.stringify({ text: el.content }) : null,
+    style: el.style || {},
+    metadata: el.metadata || {},
+    created_by: user.id,
+  }))
+
+  const { error: elemError } = await supabase.from("design_elements").insert(designElements)
+  if (elemError) console.error("Design elements insert error:", elemError)
+
+  await supabase.from("design_versions").insert({
+    design_id: design.id,
+    version: 1,
+    change_note: `Created from gallery blueprint: ${blueprint.id}`,
+    snapshot: { blueprintId: blueprint.id, elements: designElements },
+    created_by: user.id,
+  })
+
+  await createAuditLog({
+    organization_id: orgId,
+    table_name: "designs",
+    record_id: design.id,
+    action: "create",
+    new_data: { id: design.id, source_blueprint: blueprint.id },
+  })
+
+  revalidatePath("/dashboard/designs")
+  return { success: true, designId: design.id as string }
 }
