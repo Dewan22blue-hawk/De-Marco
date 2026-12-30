@@ -1,137 +1,234 @@
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUserContext } from "@/lib/auth/authorization";
+import { encryptSecret, resolveStoredSecret } from "@/lib/crypto/vault";
+import { createAuditLog } from "@/lib/audit";
+import { getAutomationServiceClient } from "./automation-engine";
+import {
+  publishFacebookPagePost,
+  publishInstagramMedia,
+  verifyMetaChannelToken,
+} from "./meta-graph";
 
 export interface SocialAccount {
   id: string;
   organization_id: string;
-  platform: 'instagram' | 'facebook' | 'linkedin' | 'twitter' | 'other';
+  platform: "instagram" | "facebook" | "linkedin" | "whatsapp" | "website" | "other";
   account_id: string;
   account_name: string;
   status: string;
-  expires_at?: string;
+  expires_at?: string | null;
+  provider_type?: "meta_direct" | "chatwoot" | "n8n";
+  waba_id?: string | null;
+  phone_number_id?: string | null;
+  page_id?: string | null;
+  ig_business_account_id?: string | null;
+  last_synced_at?: string | null;
+  last_error?: string | null;
 }
 
 export interface PostContent {
   text: string;
   mediaUrls?: string[];
+  isVideo?: boolean;
 }
 
 export class SocialService {
-  /**
-   * Retrieves all connected social accounts for the current user's organization.
-   */
   static async getAccounts(): Promise<SocialAccount[]> {
+    const context = await getCurrentUserContext();
+    if (!context) throw new Error("Unauthorized");
+
     const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error("Unauthorized");
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("default_organization_id")
-      .eq("id", user.id)
-      .single();
+    const extendedRes = await supabase
+      .from("social_accounts")
+      .select(
+        "id, organization_id, platform, account_id, account_name, status, expires_at, provider_type, waba_id, phone_number_id, page_id, ig_business_account_id, last_synced_at, last_error"
+      )
+      .eq("organization_id", context.organization.id)
+      .order("created_at", { ascending: false });
 
-    if (!profile?.default_organization_id) {
-      throw new Error("No active organization found");
+    if (!extendedRes.error && extendedRes.data) {
+      return extendedRes.data as SocialAccount[];
     }
 
-    const { data: accounts, error } = await supabase
+    // Fallback when migration 20261230000001_social_automation_hub.sql has not been pushed yet.
+    const legacyRes = await supabase
       .from("social_accounts")
       .select("id, organization_id, platform, account_id, account_name, status, expires_at")
-      .eq("organization_id", profile.default_organization_id)
-      .eq("status", "active");
+      .eq("organization_id", context.organization.id);
 
-    if (error) {
-      console.error("Error fetching social accounts:", error);
-      throw error;
+    if (legacyRes.error) {
+      console.error("Error fetching social accounts:", legacyRes.error);
+      return [];
     }
 
-    return accounts as SocialAccount[];
+    return (legacyRes.data ?? []) as SocialAccount[];
   }
 
-  /**
-   * Stub for refreshing tokens.
-   */
-  static async refreshToken(_accountId: string): Promise<boolean> {
-    // In a real app, you would exchange the refresh_token for a new access_token
-    // via the respective provider's API.
-    return true;
+  static async connectAccount(payload: {
+    platform: string;
+    account_id: string;
+    account_name: string;
+    access_token: string;
+    expires_at?: string | null;
+    provider_type?: "meta_direct" | "chatwoot" | "n8n";
+    waba_id?: string | null;
+    phone_number_id?: string | null;
+    page_id?: string | null;
+    ig_business_account_id?: string | null;
+  }): Promise<SocialAccount> {
+    const context = await getCurrentUserContext();
+    if (!context) throw new Error("Unauthorized");
+
+    const supabase = await createClient();
+    const encryptedToken = encryptSecret(payload.access_token.trim());
+
+    const upsertRow = {
+      organization_id: context.organization.id,
+      platform: payload.platform,
+      account_id: payload.account_id.trim(),
+      account_name: payload.account_name.trim(),
+      access_token: encryptedToken,
+      token_encrypted: true,
+      expires_at: payload.expires_at ?? null,
+      provider_type: payload.provider_type ?? "meta_direct",
+      waba_id: payload.waba_id || null,
+      phone_number_id: payload.phone_number_id || null,
+      page_id: payload.page_id || null,
+      ig_business_account_id: payload.ig_business_account_id || null,
+      status: "active",
+      last_error: null,
+      updated_at: new Date().toISOString(),
+      created_by: context.user.id,
+    };
+
+    const { data: saved, error } = await supabase
+      .from("social_accounts")
+      .upsert(upsertRow, { onConflict: "organization_id,platform,account_id" })
+      .select(
+        "id, organization_id, platform, account_id, account_name, status, expires_at, provider_type, waba_id, phone_number_id, page_id, ig_business_account_id"
+      )
+      .single();
+
+    if (error) {
+      throw new Error(error.message || "Gagal menyimpan koneksi akun sosial");
+    }
+
+    await createAuditLog({
+      organization_id: context.organization.id,
+      table_name: "social_accounts",
+      record_id: saved.id,
+      action: "create",
+      new_data: {
+        platform: saved.platform,
+        account_id: saved.account_id,
+        account_name: saved.account_name,
+        token_encrypted: true,
+      },
+    });
+
+    return saved as SocialAccount;
   }
 
-  /**
-   * Standardized method to post content to a social platform.
-   * This is currently a mock/stub that could integrate directly with Graph API, LinkedIn API, etc.
-   * Alternatively, we delegate to n8n as built in Phase 07.
-   */
+  static async verifyAccountConnection(accountId: string): Promise<{
+    valid: boolean;
+    resolvedName?: string;
+    error?: string;
+  }> {
+    const context = await getCurrentUserContext();
+    if (!context) throw new Error("Unauthorized");
+
+    const admin = getAutomationServiceClient();
+    const { data: account, error } = await admin
+      .from("social_accounts")
+      .select(
+        "id, organization_id, platform, account_id, account_name, access_token, token_encrypted, phone_number_id, ig_business_account_id, page_id"
+      )
+      .eq("id", accountId)
+      .eq("organization_id", context.organization.id)
+      .single();
+
+    if (error || !account) {
+      return { valid: false, error: "Akun sosial tidak ditemukan di organisasi Anda" };
+    }
+
+    const token = resolveStoredSecret(account.access_token, account.token_encrypted);
+    const check = await verifyMetaChannelToken({
+      platform: account.platform,
+      accountId: account.account_id,
+      accessToken: token,
+      phoneNumberId: account.phone_number_id,
+      igBusinessAccountId: account.ig_business_account_id,
+      pageId: account.page_id,
+    });
+
+    await admin
+      .from("social_accounts")
+      .update({
+        status: check.valid ? "active" : "error",
+        last_synced_at: new Date().toISOString(),
+        last_error: check.valid ? null : check.error || "Token verification failed",
+        ...(check.valid && check.name ? { account_name: check.name } : {}),
+      })
+      .eq("id", account.id)
+      .eq("organization_id", context.organization.id);
+
+    return {
+      valid: check.valid,
+      resolvedName: check.name,
+      error: check.error,
+    };
+  }
+
   static async postContent(
-    accountId: string, 
+    accountId: string,
     content: PostContent
   ): Promise<{ success: boolean; url?: string; error?: string }> {
-    const supabase = await createClient();
-    const { data: account, error } = await supabase
+    const context = await getCurrentUserContext();
+    if (!context) return { success: false, error: "Unauthorized" };
+
+    const admin = getAutomationServiceClient();
+    const { data: account, error } = await admin
       .from("social_accounts")
-      .select("*")
+      .select(
+        "id, organization_id, platform, account_id, access_token, token_encrypted, page_id, ig_business_account_id"
+      )
       .eq("id", accountId)
+      .eq("organization_id", context.organization.id)
       .single();
 
     if (error || !account) {
       return { success: false, error: "Account not found or access denied" };
     }
 
-    // Example mock logic per platform
-    try {
-      if (account.platform === 'instagram') {
-        console.log(`Posting to Instagram for account ${account.account_name}: ${content.text}`);
-      } else if (account.platform === 'linkedin') {
-        console.log(`Posting to LinkedIn for account ${account.account_name}: ${content.text}`);
-      }
-      
-      // Assume success and return a mock URL
-      return { success: true, url: `https://${account.platform}.com/post/mock-123` };
-    } catch (e: unknown) {
-      return { success: false, error: e instanceof Error ? e.message : "Unknown error" };
-    }
-  }
+    const accessToken = resolveStoredSecret(account.access_token, account.token_encrypted);
+    const mediaUrl = content.mediaUrls?.[0];
 
-  /**
-   * Securely saves a new connected social account.
-   */
-  static async connectAccount(payload: {
-    platform: string;
-    account_id: string;
-    account_name: string;
-    access_token: string;
-  }): Promise<SocialAccount> {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error("Unauthorized");
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("default_organization_id")
-      .eq("id", user.id)
-      .single();
-
-    if (!profile?.default_organization_id) {
-      throw new Error("No active organization found");
+    if (account.platform === "facebook") {
+      const res = await publishFacebookPagePost({
+        pageId: account.page_id || account.account_id,
+        accessToken,
+        message: content.text,
+        mediaUrl,
+        isVideo: content.isVideo,
+      });
+      return { success: res.success, url: res.publishedUrl, error: res.error };
     }
 
-    const { data: newAccount, error } = await supabase
-      .from("social_accounts")
-      .insert({
-        organization_id: profile.default_organization_id,
-        platform: payload.platform,
-        account_id: payload.account_id,
-        account_name: payload.account_name,
-        access_token: payload.access_token,
-        created_by: user.id
-      })
-      .select("id, organization_id, platform, account_id, account_name, status")
-      .single();
-
-    if (error) {
-      throw error;
+    if (account.platform === "instagram") {
+      const res = await publishInstagramMedia({
+        igAccountId: account.ig_business_account_id || account.account_id,
+        accessToken,
+        caption: content.text,
+        mediaUrl,
+        isVideo: content.isVideo,
+      });
+      return { success: res.success, url: res.publishedUrl, error: res.error };
     }
 
-    return newAccount as SocialAccount;
+    return {
+      success: false,
+      error: `Direct publishing belum didukung untuk platform ${account.platform}`,
+    };
   }
 }

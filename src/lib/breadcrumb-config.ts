@@ -4,6 +4,8 @@ export const BREADCRUMB_DICTIONARY: Record<string, string> = {
   templates: 'AI Templates',
   designs: 'My Designs',
   videos: 'Motion Studio',
+  automation: 'Automation Hub',
+  social: 'Social & Meta',
   studio: 'Creative Studio',
   settings: 'Pengaturan',
   members: 'Anggota Tim',

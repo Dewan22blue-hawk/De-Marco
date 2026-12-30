@@ -5,7 +5,8 @@ export type AITaskType =
   | 'strategy'
   | 'video_outline_generation'
   | 'video_scene_generation'
-  | 'brand_rebranding';
+  | 'brand_rebranding'
+  | 'omnichannel_reply';
 
 export interface AIRequest {
   prompt: string;

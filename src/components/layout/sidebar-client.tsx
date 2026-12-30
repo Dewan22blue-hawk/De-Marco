@@ -24,7 +24,8 @@ import {
   Images,
   LayoutTemplate,
   Crown,
-  Film
+  Film,
+  Workflow
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -48,6 +49,7 @@ export function SidebarClient({ organizationName, userProfile }: SidebarClientPr
         { href: '/dashboard/campaigns', label: 'Campaigns', icon: FolderKanban },
         { href: '/dashboard/contents', label: 'Content Library', icon: Sparkles },
         { href: '/dashboard/calendar', label: 'Calendar', icon: Calendar },
+        { href: '/dashboard/automation', label: 'Automation Hub', icon: Workflow },
       ]
     },
     {

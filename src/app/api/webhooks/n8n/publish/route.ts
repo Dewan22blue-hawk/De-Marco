@@ -1,6 +1,34 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
 import { z } from "zod"
+import { resolveStoredSecret, timingSafeCompare } from "@/lib/crypto/vault"
+
+interface ClaimedAutoPostEvent {
+  id: string
+  organization_id: string
+  platform: string
+  scheduled_at: string
+  content_id: string | null
+  campaign_id: string | null
+}
+
+interface ContentSummaryRow {
+  id: string
+  title: string
+  body: string | null
+  status: string
+  cta: string | null
+  hashtags: string[] | null
+}
+
+interface SocialAccountSecretRow {
+  organization_id: string
+  platform: string
+  account_id: string
+  access_token: string
+  token_encrypted?: boolean | null
+  expires_at?: string | null
+}
 
 // Secure Service Role Client for Webhook (Bypasses RLS)
 const getAdminClient = () => {
@@ -20,7 +48,7 @@ const isAuthorized = (request: Request) => {
     return false
   }
 
-  return authHeader === `Bearer ${expectedToken}`
+  return timingSafeCompare(authHeader || "", `Bearer ${expectedToken}`)
 }
 
 export async function GET(request: Request) {
@@ -45,11 +73,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ data: [] })
   }
 
+  const typedEvents = claimedEvents as ClaimedAutoPostEvent[]
+
   // Fetch full details of the contents for the claimed events
-  const contentIds = claimedEvents.map((e: any) => e.content_id).filter(Boolean)
+  const contentIds = typedEvents.map((e) => e.content_id).filter((id): id is string => Boolean(id))
   
   if (contentIds.length === 0) {
-      return NextResponse.json({ data: claimedEvents })
+      return NextResponse.json({ data: typedEvents })
   }
 
   const { data: contents, error: contentsError } = await supabase
@@ -61,22 +91,22 @@ export async function GET(request: Request) {
     console.error("Failed to fetch contents:", contentsError)
   }
 
-  const contentsMap = new Map(contents?.map((c: any) => [c.id, c]) || [])
+  const contentsMap = new Map(((contents || []) as ContentSummaryRow[]).map((c) => [c.id, c]))
 
   // Fetch social accounts for the organizations in claimedEvents
-  const orgIds = Array.from(new Set(claimedEvents.map((e: any) => e.organization_id).filter(Boolean)))
-  let socialAccounts: any[] = []
+  const orgIds = Array.from(new Set(typedEvents.map((e) => e.organization_id).filter(Boolean)))
+  let socialAccounts: SocialAccountSecretRow[] = []
   if (orgIds.length > 0) {
     const { data: accounts, error: accountsError } = await supabase
       .from("social_accounts")
-      .select("organization_id, platform, account_id, access_token, expires_at")
-      .in("organization_id", orgIds as string[])
+      .select("organization_id, platform, account_id, access_token, token_encrypted, expires_at")
+      .in("organization_id", orgIds)
       .eq("status", "active")
 
     if (accountsError) {
       console.error("Failed to fetch social accounts:", accountsError)
     } else {
-      socialAccounts = accounts || []
+      socialAccounts = (accounts || []) as SocialAccountSecretRow[]
     }
   }
 
@@ -86,7 +116,7 @@ export async function GET(request: Request) {
 
   const validEvents = [];
 
-  for (const e of claimedEvents) {
+  for (const e of typedEvents) {
     const account = getSocialAccount(e.organization_id, e.platform);
     
     let failureReason = null;
@@ -96,7 +126,7 @@ export async function GET(request: Request) {
       failureReason = "Social account token expired";
     }
 
-    if (failureReason) {
+    if (failureReason || !account) {
       // Mark as failed directly
       await supabase
         .from("content_calendar")
@@ -119,7 +149,7 @@ export async function GET(request: Request) {
       content: e.content_id ? contentsMap.get(e.content_id) : null,
       social_account: {
         account_id: account.account_id,
-        access_token: account.access_token
+        access_token: resolveStoredSecret(account.access_token, account.token_encrypted)
       }
     });
   }
@@ -192,7 +222,7 @@ export async function POST(request: Request) {
         })
         .eq("id", contentId)
 
-      // Log to audit
+      // Log to audit & automation_executions
       await supabase.from("audit_logs").insert({
         organization_id: organizationId,
         table_name: "contents",
@@ -201,6 +231,18 @@ export async function POST(request: Request) {
         new_data: { status: "published" },
         user_agent: "n8n-webhook-service"
       })
+
+      await supabase.from("automation_executions").insert({
+        organization_id: organizationId,
+        calendar_event_id: eventId,
+        channel: "instagram",
+        direction: "outbound",
+        provider: "n8n",
+        external_event_id: `n8n:${eventId}`,
+        status: "success",
+        request_summary: { content_id: contentId },
+        response_summary: { published_url: publishedUrl, is_mock: is_mock ?? false }
+      }).then(() => undefined, () => undefined)
 
       return NextResponse.json({ success: true })
 
